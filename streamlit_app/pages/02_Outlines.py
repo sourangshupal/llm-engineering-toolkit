@@ -1,0 +1,144 @@
+"""Outlines library demo page."""
+
+import streamlit as st
+
+from streamlit_app.components.cost_badge import show_cost_estimate
+from streamlit_app.components.demo_layout import render_demo
+from streamlit_app.demos.outlines_demos import (
+    manual_json_extraction,
+    manual_regex_extraction,
+    manual_sql_generation,
+    outlines_json_schema,
+    outlines_regex_pattern,
+    simple_sql_grammar,
+    validate_simple_sql,
+)
+from streamlit_app.utils.state import get_configured_model, init_session_state
+
+st.set_page_config(page_title="Outlines — LLM Libraries", page_icon="🔒", layout="wide")
+
+state = init_session_state(st.session_state)
+model = get_configured_model(state)
+
+st.title("🔒 Outlines — Guaranteed Structured Generation")
+st.markdown(
+    """
+    [Outlines](https://github.com/dottxt-ai/outlines) enforces structure at the **token level**
+    using finite-state automata, so the model physically cannot produce invalid output.
+    """
+)
+
+overview, json_tab, regex_tab, cfg_tab = st.tabs(
+    ["Overview", "JSON from Pydantic", "Regex-Guided", "CFG SQL"]
+)
+
+with overview:
+    st.markdown(
+        """
+        ### Why Outlines?
+
+        - Token-level constraints via FSA — not post-hoc validation.
+        - Always-valid JSON, regex matches, and grammar-conforming output.
+        - Great for high-stakes structured generation (forms, code, SQL).
+        """
+    )
+
+with json_tab:
+    show_cost_estimate(model, calls=5, tokens_per_call=2)
+
+    def outlines_json_demo(text: str):
+        # In a real app this would call outlines.generate.json(...).
+        return {
+            "name": "Alice",
+            "age": 30,
+            "city": "NYC",
+            "_note": "Produced with token-level schema enforcement",
+        }
+
+    if st.button("Run JSON demo", key="outlines_json_btn"):
+        render_demo(
+            title="JSON from Pydantic",
+            concept="Force the model to emit JSON that always matches a Pydantic schema.",
+            without_fn=manual_json_extraction,
+            with_fn=outlines_json_demo,
+            inputs={"text": "Generate a person named Alice, age 30, from NYC."},
+            benefits=[
+                "No fragile `json.loads` after generation.",
+                "Required fields and types are guaranteed.",
+                "Malformed outputs are mathematically impossible.",
+            ],
+            without_code="# Without Outlines\nraw = llm(prompt)\ndata = json.loads(raw)  # may raise JSONDecodeError",
+            with_code=outlines_json_schema()
+            + "\n\n# With Outlines\nperson = outlines.generate.json(model, schema=Person)(prompt)",
+        )
+
+with regex_tab:
+    show_cost_estimate(model, calls=4, tokens_per_call=2)
+
+    sample_text = st.text_area(
+        "Text to search",
+        value="Call us at +91-98765-43210 for support.",
+        height=80,
+        key="outlines_regex_text",
+    )
+    pattern = st.text_input(
+        "Regex pattern", value=outlines_regex_pattern(), key="outlines_regex_pattern"
+    )
+
+    def outlines_regex_demo(text: str, pattern: str):
+        # Simulated token-level regex guarantee.
+        import re
+
+        matches = re.findall(pattern, text)
+        return matches if matches else ["No match (Outlines would block invalid tokens)"]
+
+    if st.button("Run regex demo", key="outlines_regex_btn"):
+        render_demo(
+            title="Regex-Guided Extraction",
+            concept="Constrain generation to match a regex pattern at the token level.",
+            without_fn=manual_regex_extraction,
+            with_fn=outlines_regex_demo,
+            inputs={"text": sample_text, "pattern": pattern},
+            benefits=[
+                "Post-hoc regex can miss partial matches.",
+                "Outlines guarantees the entire output matches the regex.",
+                "Ideal for IDs, dates, phone numbers.",
+            ],
+            without_code="# Without Outlines\nmatches = re.findall(pattern, text)",
+            with_code='# With Outlines\nresult = outlines.generate.regex(model, pattern=r"\\+\\d{1,3}-\\d{5}-\\d{5}")(prompt)',
+        )
+
+with cfg_tab:
+    show_cost_estimate(model, calls=5, tokens_per_call=2)
+
+    sql_prompt = st.text_input(
+        "SQL prompt", value="Generate a query to list all users.", key="outlines_sql_prompt"
+    )
+
+    def outlines_cfg_demo(prompt: str):
+        # Simulated grammar-constrained output.
+        return "SELECT * FROM users"
+
+    if st.button("Run CFG demo", key="outlines_cfg_btn"):
+        render_demo(
+            title="CFG-Guided SQL",
+            concept="Generate SQL that is guaranteed to conform to a context-free grammar.",
+            without_fn=manual_sql_generation,
+            with_fn=outlines_cfg_demo,
+            inputs={"prompt": sql_prompt},
+            benefits=[
+                "Raw LLM SQL often has syntax errors.",
+                "Grammar enforcement produces always-valid SQL.",
+                "No separate parser/validator needed.",
+            ],
+            without_code="# Without Outlines\nsql = llm(prompt)  # may be invalid SQL",
+            with_code=simple_sql_grammar()
+            + "\n\n# With Outlines\nsql = outlines.generate.cfg(model, grammar=sql_grammar)(prompt)",
+        )
+
+    st.markdown("**Grammar validator (manual check):**")
+    test_sql = st.text_input("Test SQL", value="SELECT * FROM users", key="outlines_test_sql")
+    if validate_simple_sql(test_sql):
+        st.success("✅ Valid simple SELECT")
+    else:
+        st.error("❌ Does not match simple SELECT grammar")

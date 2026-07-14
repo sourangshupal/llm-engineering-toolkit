@@ -1,0 +1,78 @@
+"""Demo functions for the Instructor library."""
+
+import re
+from typing import Any, cast
+
+
+def format_extraction_prompt(text: str) -> str:
+    """Return the extraction prompt used with Instructor."""
+    return (
+        "Extract the invoice details from the following text as a JSON object "
+        "with fields: invoice_number, customer_name, items, subtotal, tax_rate, "
+        "total_amount, payment_status.\n\n"
+        f"Text: {text}"
+    )
+
+
+def manual_invoice_extraction(text: str) -> dict[str, Any]:
+    """Naive manual extraction using regex and keyword matching."""
+    amounts = re.findall(r"\$(\d+(?:\.\d{2})?)", text)
+    status = "pending"
+    for candidate in ["paid", "overdue", "pending"]:
+        if candidate in text.lower():
+            status = candidate
+            break
+    return {
+        "customer_name": None,
+        "total_amount": f"${amounts[-1]}" if amounts else None,
+        "payment_status": status,
+    }
+
+
+def validate_invoice_math(
+    items: list[dict[str, Any]], subtotal: float, tax_rate: float, total: float
+) -> bool:
+    """Check that invoice line-item math is internally consistent."""
+    expected_subtotal = sum(
+        cast(int, item.get("quantity", 0)) * cast(float, item.get("unit_price", 0.0))
+        for item in items
+    )
+    expected_total = expected_subtotal * (1 + tax_rate)
+    return abs(subtotal - expected_subtotal) < 0.01 and abs(total - expected_total) < 0.01
+
+
+def run_instructor_extraction(client, text: str) -> dict[str, Any] | None:
+    """Run Instructor extraction using the provided patched client.
+
+    This function is kept thin so the UI layer can pass any configured client.
+    """
+    from typing import Literal
+
+    from pydantic import BaseModel
+
+    class InvoiceItem(BaseModel):
+        description: str
+        quantity: int
+        unit_price: float
+        total: float
+
+    class Invoice(BaseModel):
+        invoice_number: str
+        customer_name: str
+        items: list[InvoiceItem]
+        subtotal: float
+        tax_rate: float
+        total_amount: float
+        payment_status: Literal["paid", "pending", "overdue"]
+
+    try:
+        return cast(
+            dict[str, Any] | None,
+            client.messages.create(
+                model="gpt-4o-mini",
+                response_model=Invoice,
+                messages=[{"role": "user", "content": format_extraction_prompt(text)}],
+            ).model_dump(),
+        )
+    except Exception:
+        return None

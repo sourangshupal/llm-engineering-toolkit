@@ -1,0 +1,144 @@
+[project]
+name = "llm-engineering-toolkit"
+version = "0.1.0"
+description = "Deep-feature implementation notebooks for 6 LLM libraries — DSPy, Guidance, Promptfoo, Outlines, Instructor, Braintrust"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = {text = "MIT"}
+authors = [
+    {name = "KrishAI Technologies"}
+]
+keywords = ["llm", "dspy", "guidance", "promptfoo", "outlines", "instructor", "braintrust", "evaluation"]
+
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+dependencies = [
+    # --- Core LLM Libraries ---
+    "dspy>=2.6.0",
+    "guidance>=0.2.0",
+    "promptfoo>=0.1.4; sys_platform != 'win32' or python_version < '3.13'",
+    "outlines>=0.1.0",
+    "instructor>=1.7.0",
+    "braintrust>=0.0.180",
+    "autoevals>=0.0.100",
+
+    # --- LLM Provider SDKs ---
+    "openai>=1.60.0",
+    "anthropic>=0.42.0",
+    "google-generativeai>=0.8.0",
+    "mistralai>=1.0.0",
+    "cohere>=5.0.0",
+    "groq>=0.11.0",
+    "litellm>=1.57.0",
+
+    # --- Data & Validation ---
+    "pydantic>=2.10.0",
+    "datasets>=3.0.0",
+    "pandas>=2.2.0",
+    "numpy>=1.26.0",
+    "scikit-learn>=1.5.0",
+
+    # --- Jupyter & UI ---
+    "jupyterlab>=4.3.0",
+    "ipywidgets>=8.1.0",
+    "gradio>=5.0.0",
+    "streamlit>=1.40.0",
+    "matplotlib>=3.9.0",
+    "seaborn>=0.13.0",
+    "plotly>=5.24.0",
+
+    # --- Local Model Inference ---
+    "transformers>=4.48.0",
+    "torch>=2.5.0",
+    "accelerate>=1.0.0",
+    "bitsandbytes>=0.45.0",
+    "peft>=0.14.0",
+    "trl>=0.13.0",
+    "sentencepiece>=0.2.0",
+    "protobuf>=5.0.0",
+
+    # --- Optional: Efficient Fine-tuning ---
+    "unsloth>=2025.1.0; platform_machine == 'x86_64'",
+    "llama-cpp-python>=0.3.0",
+
+    # --- Vector DBs / RAG ---
+    "qdrant-client>=1.12.0",
+    "chromadb>=0.6.0",
+    "faiss-cpu>=1.9.0",
+
+    # --- Observability & Tracking ---
+    "mlflow>=2.20.0",
+    "arize-phoenix>=7.0.0",
+    "opentelemetry-api>=1.28.0",
+    "opentelemetry-sdk>=1.28.0",
+    "opentelemetry-exporter-otlp>=1.28.0",
+
+    # --- Utilities ---
+    "python-dotenv>=1.0.0",
+    "tenacity>=9.0.0",
+    "tqdm>=4.66.0",
+    "pyyaml>=6.0.0",
+    "requests>=2.32.0",
+    "httpx>=0.27.0",
+    "pillow>=11.0.0",
+    "rich>=13.9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8.0",
+    "mypy>=1.14.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/sourangshupal/llm-engineering-toolkit"
+Documentation = "https://github.com/sourangshupal/llm-engineering-toolkit#readme"
+Repository = "https://github.com/sourangshupal/llm-engineering-toolkit"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "N", "UP", "B", "C4", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Streamlit page files use capitalized names required by the framework.
+"streamlit_app/*.py" = ["N999"]
+"streamlit_app/pages/*.py" = ["N999"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = false
+
+[tool.uv]
+managed = true
+package = true
+
+[tool.uv.pip]
+extra-index-url = [
+    "https://download.pytorch.org/whl/cpu",
+]
+
+# No environment constraints needed — workspace isolation is sufficient
