@@ -5,8 +5,12 @@ import streamlit as st
 from streamlit_app.components.cost_badge import show_cost_estimate
 from streamlit_app.components.demo_layout import render_demo
 from streamlit_app.demos.instructor_demos import (
+    manual_classify_ticket,
     manual_invoice_extraction,
+    manual_nested_extraction,
+    run_instructor_classify,
     run_instructor_extraction,
+    run_instructor_nested_extraction,
     validate_invoice_math,
 )
 from streamlit_app.utils.state import get_configured_model, init_session_state
@@ -25,8 +29,8 @@ st.markdown(
     """
 )
 
-overview, core_extraction, validators_tab, streaming_tab = st.tabs(
-    ["Overview", "Core Extraction", "Validators", "Streaming"]
+overview, core_extraction, classify_tab, nested_tab, validators_tab, streaming_tab = st.tabs(
+    ["Overview", "Core Extraction", "Classification", "Nested Schema", "Validators", "Streaming"]
 )
 
 with overview:
@@ -80,6 +84,93 @@ with core_extraction:
             ],
             without_code="# Manual extraction\nimport re\namounts = re.findall(r'\\$\\d+\\.\\d+', text)\nstatus = 'paid' if 'paid' in text.lower() else 'pending'",
             with_code="# With Instructor\nimport instructor\nfrom openai import OpenAI\nclient = instructor.from_openai(OpenAI())\ninvoice = client.messages.create(\n    model='gpt-4o-mini',\n    response_model=Invoice,\n    messages=[...]\n)",
+        )
+
+with classify_tab:
+    show_cost_estimate(model, calls=3, tokens_per_call=2)
+
+    ticket_text = st.text_area(
+        "Support ticket",
+        value="URGENT: I was charged twice on my last invoice, please refund immediately.",
+        height=100,
+        key="instructor_ticket_text",
+    )
+
+    def instructor_classify_demo(text: str):
+        if state.get("use_ollama"):
+            st.warning(
+                "Instructor classification via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_classify_ticket(text)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+
+        import instructor
+        from openai import OpenAI
+
+        client = instructor.from_openai(OpenAI(api_key=state["openai_api_key"]))
+        return run_instructor_classify(client, text)
+
+    if st.button("Run classification demo", key="instructor_classify_btn"):
+        render_demo(
+            title="Support Ticket Triage",
+            concept="Classify free-form text into a fixed category/priority set.",
+            without_fn=manual_classify_ticket,
+            with_fn=instructor_classify_demo,
+            inputs={"text": ticket_text},
+            benefits=[
+                "Category and priority are guaranteed to be from the allowed set.",
+                "No downstream `if category not in [...]` guard needed.",
+                "Same pattern extends to routing, tagging, and moderation.",
+            ],
+            without_code="# Without Instructor\nfor cat, words in category_words.items():\n    if any(w in text.lower() for w in words):\n        category = cat",
+            with_code="# With Instructor\nclass TicketClassification(BaseModel):\n    category: Literal['billing', 'technical', 'account', 'other']\n    priority: Literal['low', 'medium', 'high']\n\nresult = client.messages.create(response_model=TicketClassification, ...)",
+        )
+
+with nested_tab:
+    show_cost_estimate(model, calls=4, tokens_per_call=3)
+
+    order_text = st.text_area(
+        "Order description",
+        value=(
+            "Order for Jane Smith, ship to 12 Baker Street, London, postal code NW1 6XE. "
+            "Items: 2 x Wireless Mouse, 1 x USB-C Hub."
+        ),
+        height=100,
+        key="instructor_order_text",
+    )
+
+    def instructor_nested_demo(text: str):
+        if state.get("use_ollama"):
+            st.warning(
+                "Instructor nested extraction via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_nested_extraction(text)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+
+        import instructor
+        from openai import OpenAI
+
+        client = instructor.from_openai(OpenAI(api_key=state["openai_api_key"]))
+        return run_instructor_nested_extraction(client, text)
+
+    if st.button("Run nested extraction demo", key="instructor_nested_btn"):
+        render_demo(
+            title="Nested Order Extraction",
+            concept="Extract an object containing a nested address and a list of line items.",
+            without_fn=manual_nested_extraction,
+            with_fn=instructor_nested_demo,
+            inputs={"text": order_text},
+            benefits=[
+                "Nested models (Address, list[LineItem]) validate recursively.",
+                "Regex has no concept of structure — it just grabs nearby text.",
+                "Instructor retries automatically if a nested field is missing.",
+            ],
+            without_code="# Without Instructor\nname = re.search(r'for (...)', text)\nitems = re.findall(r'(\\d+) x ([\\w ]+)', text)  # flat, no real nesting",
+            with_code="# With Instructor\nclass Order(BaseModel):\n    customer_name: str\n    shipping_address: Address\n    items: list[LineItem]\n\norder = client.messages.create(response_model=Order, ...)",
         )
 
 with validators_tab:

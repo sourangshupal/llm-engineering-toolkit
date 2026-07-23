@@ -2,7 +2,9 @@
 
 from streamlit_app.demos.instructor_demos import (
     format_extraction_prompt,
+    manual_classify_ticket,
     manual_invoice_extraction,
+    manual_nested_extraction,
     validate_invoice_math,
 )
 
@@ -36,6 +38,30 @@ class TestManualInvoiceExtraction:
         result = manual_invoice_extraction(text)
 
         assert result["customer_name"] is None
+
+
+class TestManualClassifyTicket:
+    def test_detects_billing_and_urgency(self):
+        result = manual_classify_ticket("URGENT: I was charged twice, please refund.")
+        assert result["category"] == "billing"
+        assert result["priority"] == "high"
+
+    def test_defaults_to_other_and_low(self):
+        result = manual_classify_ticket("Just saying hi.")
+        assert result["category"] == "other"
+        assert result["priority"] == "low"
+
+
+class TestManualNestedExtraction:
+    def test_extracts_customer_and_items(self):
+        text = "Order for Jane Smith, ship to 12 Baker Street, London. Items: 2 x Wireless Mouse."
+        result = manual_nested_extraction(text)
+        assert result["customer_name"] == "Jane Smith"
+        assert result["items"] == [{"quantity": 2, "description": "Wireless Mouse"}]
+
+    def test_missing_items_returns_empty_list(self):
+        result = manual_nested_extraction("Order for Jane Smith.")
+        assert result["items"] == []
 
 
 class TestValidateInvoiceMath:

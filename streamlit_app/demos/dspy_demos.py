@@ -1,5 +1,6 @@
 """Demo functions for the DSPy library."""
 
+import re
 from typing import cast
 
 
@@ -107,6 +108,74 @@ def run_dspy_rag(model_name: str, api_key: str, question: str, context: str) -> 
     with dspy.context(lm=lm):
         result = predictor(context=context, question=question)
     return cast(str, result.answer)
+
+
+def manual_direct_answer(question: str) -> str:
+    """Naive unreasoned guess — no step-by-step reasoning, no LLM call."""
+    numbers = [int(n) for n in re.findall(r"\d+", question)]
+    if len(numbers) >= 2:
+        return f"probably {numbers[0]}"  # picks the first number and guesses, ignores the actual math
+    return "I don't know"
+
+
+def run_dspy_cot(model_name: str, api_key: str, question: str) -> dict:
+    """Run a live DSPy ChainOfThought call, returning the reasoning and final answer."""
+    import dspy
+
+    lm = dspy.LM(f"openai/{model_name}", api_key=api_key)
+    predictor = dspy.ChainOfThought("question -> answer")
+    with dspy.context(lm=lm):
+        result = predictor(question=question)
+    return {"reasoning": cast(str, result.reasoning), "answer": cast(str, result.answer)}
+
+
+_MULTIHOP_FACTS = {
+    "eiffel_tower": "The Eiffel Tower is located in Paris.",
+    "paris": "Paris is the capital of France.",
+    "statue_of_liberty": "The Statue of Liberty is located in New York City.",
+    "new_york_city": "New York City is in the United States.",
+}
+
+
+def manual_single_shot(question: str) -> str:
+    """One naive direct lookup — fails to connect two chained facts."""
+    for key, fact in _MULTIHOP_FACTS.items():
+        if key.replace("_", " ") in question.lower():
+            return fact  # returns the first matching fact only, never chains to the second hop
+    return "I don't know"
+
+
+def run_dspy_multihop(model_name: str, api_key: str, question: str) -> dict:
+    """Run a two-hop DSPy program: find an intermediate entity, then answer using it."""
+    import dspy
+
+    lm = dspy.LM(f"openai/{model_name}", api_key=api_key)
+    facts_context = "\n".join(_MULTIHOP_FACTS.values())
+
+    class MultiHop(dspy.Module):
+        def __init__(self):
+            super().__init__()
+            self.hop1 = dspy.Predict("question, facts -> intermediate_entity")
+            self.hop2 = dspy.Predict("question, intermediate_entity, facts -> answer")
+
+        def forward(self, question: str):
+            hop1_result = self.hop1(question=question, facts=facts_context)
+            hop2_result = self.hop2(
+                question=question,
+                intermediate_entity=hop1_result.intermediate_entity,
+                facts=facts_context,
+            )
+            return dspy.Prediction(
+                intermediate_entity=hop1_result.intermediate_entity, answer=hop2_result.answer
+            )
+
+    program = MultiHop()
+    with dspy.context(lm=lm):
+        result = program(question=question)
+    return {
+        "hop_1_entity": cast(str, result.intermediate_entity),
+        "answer": cast(str, result.answer),
+    }
 
 
 def run_dspy_optimizer(model_name: str, api_key: str, examples: list[dict[str, str]]) -> dict:

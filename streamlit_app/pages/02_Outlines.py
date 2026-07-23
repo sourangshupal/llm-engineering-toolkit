@@ -7,10 +7,13 @@ from streamlit_app.components.demo_layout import render_demo
 from streamlit_app.demos.outlines_demos import (
     manual_json_extraction,
     manual_regex_extraction,
+    manual_sentiment_classification,
     manual_sql_generation,
+    outlines_choice_schema,
     outlines_json_schema,
     outlines_regex_pattern,
     run_outlines_json_extraction,
+    run_outlines_sentiment,
     simple_sql_grammar,
     validate_simple_sql,
 )
@@ -30,8 +33,8 @@ st.markdown(
     """
 )
 
-overview, json_tab, regex_tab, cfg_tab = st.tabs(
-    ["Overview", "JSON from Pydantic", "Regex-Guided", "CFG SQL"]
+overview, json_tab, choice_tab, regex_tab, cfg_tab = st.tabs(
+    ["Overview", "JSON from Pydantic", "Choice-Constrained", "Regex-Guided", "CFG SQL"]
 )
 
 with overview:
@@ -78,6 +81,44 @@ with json_tab:
             without_code="# Without Outlines\nraw = llm(prompt)\ndata = json.loads(raw)  # may raise JSONDecodeError",
             with_code=outlines_json_schema()
             + "\n\n# With Outlines\nperson = outlines.generate.json(model, schema=Person)(prompt)",
+        )
+
+with choice_tab:
+    show_cost_estimate(model, calls=3, tokens_per_call=1)
+
+    sentiment_text = st.text_area(
+        "Review text",
+        value="The battery life is amazing but the screen cracked after one week.",
+        height=80,
+        key="outlines_sentiment_text",
+    )
+
+    def outlines_sentiment_demo(text: str):
+        if state.get("use_ollama"):
+            st.warning(
+                "Outlines choice generation via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_sentiment_classification(text)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_outlines_sentiment(model, state["openai_api_key"], text)
+
+    if st.button("Run choice demo", key="outlines_choice_btn"):
+        render_demo(
+            title="Choice-Constrained Sentiment",
+            concept="Force the model to output exactly one of a fixed set of labels.",
+            without_fn=manual_sentiment_classification,
+            with_fn=outlines_sentiment_demo,
+            inputs={"text": sentiment_text},
+            benefits=[
+                "Output can never be an unexpected label like 'mixed' or 'unsure'.",
+                "No downstream `if label not in allowed_values` guard needed.",
+                "Works over the OpenAI API today (JSON-schema based, not logit-level).",
+            ],
+            without_code="# Without Outlines\nsentiment = keyword_heuristic(text)  # may return 'mixed', 'unsure', ...",
+            with_code=outlines_choice_schema()
+            + "\n\n# With Outlines\nresult = model(prompt, Sentiment)  # always positive/negative/neutral",
         )
 
 with regex_tab:

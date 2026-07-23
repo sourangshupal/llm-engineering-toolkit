@@ -3,6 +3,9 @@
 from streamlit_app.demos.outlines_demos import (
     manual_json_extraction,
     manual_regex_extraction,
+    manual_sentiment_classification,
+    manual_sql_generation,
+    outlines_choice_schema,
     outlines_json_schema,
     outlines_regex_pattern,
     simple_sql_grammar,
@@ -11,10 +14,41 @@ from streamlit_app.demos.outlines_demos import (
 
 
 class TestManualJsonExtraction:
-    def test_returns_parsed_dict(self):
-        result = manual_json_extraction("any text")
+    def test_extracts_fields_from_input(self):
+        result = manual_json_extraction("Generate a person named Alice, age 30, from NYC.")
         assert result["name"] == "Alice"
         assert result["age"] == 30
+        assert result["city"] == "NYC"
+
+    def test_reacts_to_different_input(self):
+        result = manual_json_extraction("Generate a person named Bob, age 45, from Seattle.")
+        assert result["name"] == "Bob"
+        assert result["age"] == 45
+
+    def test_missing_fields_are_none(self):
+        result = manual_json_extraction("Say hello.")
+        assert result["name"] is None
+        assert result["age"] is None
+
+
+class TestManualSqlGeneration:
+    def test_reacts_to_different_prompts(self):
+        list_all = manual_sql_generation("Generate a query to list all users.")
+        named = manual_sql_generation("Find the customer named Alice.")
+        assert list_all != named
+        assert "users" in list_all.lower()
+        assert "Alice" in named
+
+
+class TestManualSentimentClassification:
+    def test_detects_positive(self):
+        assert manual_sentiment_classification("This is great, I love it.") == "positive"
+
+    def test_detects_negative(self):
+        assert manual_sentiment_classification("Terrible, worst purchase ever.") == "negative"
+
+    def test_returns_invalid_label_when_unsure(self):
+        assert manual_sentiment_classification("It exists.") == "unsure"
 
 
 class TestManualRegexExtraction:
@@ -45,3 +79,6 @@ class TestSnippets:
 
     def test_sql_grammar_includes_select(self):
         assert "SELECT" in simple_sql_grammar()
+
+    def test_choice_schema_includes_literal(self):
+        assert "Literal" in outlines_choice_schema()

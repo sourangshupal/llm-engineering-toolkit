@@ -41,6 +41,101 @@ def validate_invoice_math(
     return abs(subtotal - expected_subtotal) < 0.01 and abs(total - expected_total) < 0.01
 
 
+_CATEGORY_WORDS = {
+    "billing": ["invoice", "charge", "refund", "payment", "billing"],
+    "technical": ["bug", "error", "crash", "broken", "not working"],
+    "account": ["password", "login", "account", "locked"],
+}
+
+
+def manual_classify_ticket(text: str) -> dict[str, str]:
+    """Naive keyword-based ticket triage — no guaranteed category/priority set."""
+    lower = text.lower()
+    category = "other"
+    for cat, words in _CATEGORY_WORDS.items():
+        if any(w in lower for w in words):
+            category = cat
+            break
+    priority = "high" if any(w in lower for w in ["urgent", "asap", "immediately"]) else "low"
+    return {"category": category, "priority": priority}
+
+
+def run_instructor_classify(client, text: str) -> dict[str, Any] | None:
+    """Classify a support ticket into a fixed category/priority set via Instructor."""
+    from typing import Literal
+
+    from pydantic import BaseModel
+
+    class TicketClassification(BaseModel):
+        category: Literal["billing", "technical", "account", "other"]
+        priority: Literal["low", "medium", "high"]
+
+    try:
+        return cast(
+            dict[str, Any] | None,
+            client.messages.create(
+                model="gpt-4o-mini",
+                response_model=TicketClassification,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": f"Classify this support ticket:\n\n{text}",
+                    }
+                ],
+            ).model_dump(),
+        )
+    except Exception:
+        return None
+
+
+def manual_nested_extraction(text: str) -> dict[str, Any]:
+    """Regex-only best-effort at a nested order structure — visibly weak."""
+    name_match = re.search(r"for\s+([A-Z][a-z]+\s[A-Z][a-z]+)", text)
+    city_match = re.search(r"(?:to|in)\s+([A-Z][a-z]+)(?:,|\.|$)", text)
+    item_matches = re.findall(r"(\d+)\s*x\s*([A-Za-z ]+?)(?:,|\.|$)", text)
+    return {
+        "customer_name": name_match.group(1) if name_match else None,
+        "shipping_address": {"city": city_match.group(1) if city_match else None},
+        "items": [{"quantity": int(q), "description": d.strip()} for q, d in item_matches],
+    }
+
+
+def run_instructor_nested_extraction(client, text: str) -> dict[str, Any] | None:
+    """Extract a nested order (address + line items) via Instructor."""
+    from pydantic import BaseModel
+
+    class Address(BaseModel):
+        street: str
+        city: str
+        postal_code: str
+
+    class LineItem(BaseModel):
+        description: str
+        quantity: int
+
+    class Order(BaseModel):
+        customer_name: str
+        shipping_address: Address
+        items: list[LineItem]
+
+    try:
+        return cast(
+            dict[str, Any] | None,
+            client.messages.create(
+                model="gpt-4o-mini",
+                response_model=Order,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": f"Extract the order details as structured data:\n\n{text}",
+                    }
+                ],
+            ).model_dump(),
+        )
+    except Exception:
+        return None
+
+
 def run_instructor_extraction(client, text: str) -> dict[str, Any] | None:
     """Run Instructor extraction using the provided patched client.
 

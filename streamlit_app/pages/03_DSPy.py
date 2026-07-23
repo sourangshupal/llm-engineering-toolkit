@@ -10,11 +10,15 @@ from streamlit_app.demos.dspy_demos import (
     dspy_rag_signature,
     dspy_react_code,
     dspy_signature_string,
+    manual_direct_answer,
     manual_ensemble,
     manual_few_shot,
     manual_prompt,
     manual_rag_pipeline,
     manual_react_loop,
+    manual_single_shot,
+    run_dspy_cot,
+    run_dspy_multihop,
     run_dspy_optimizer,
     run_dspy_rag,
     run_dspy_react,
@@ -36,8 +40,16 @@ st.markdown(
     """
 )
 
-overview, sig_tab, optimizer_tab, rag_tab, agent_tab = st.tabs(
-    ["Overview", "Signatures", "Optimizers", "RAG with Assertions", "ReAct Agent"]
+overview, sig_tab, cot_tab, multihop_tab, optimizer_tab, rag_tab, agent_tab = st.tabs(
+    [
+        "Overview",
+        "Signatures",
+        "ChainOfThought",
+        "Multi-Hop Reasoning",
+        "Optimizers",
+        "RAG with Assertions",
+        "ReAct Agent",
+    ]
 )
 
 with overview:
@@ -83,6 +95,86 @@ with sig_tab:
             ],
             without_code='# Without DSPy\nprompt = f"Answer: {question}"',
             with_code=dspy_signature_string(),
+        )
+
+with cot_tab:
+    show_cost_estimate(model, calls=5, tokens_per_call=3)
+
+    cot_question = st.text_input(
+        "Word problem",
+        value="A train travels 60 mph for 2.5 hours, then 40 mph for 1.5 hours. How far did it travel in total?",
+        key="dspy_cot_question",
+    )
+
+    def dspy_cot_demo(question: str):
+        if state.get("use_ollama"):
+            st.warning(
+                "DSPy ChainOfThought via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_direct_answer(question)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_dspy_cot(model, state["openai_api_key"], question)
+
+    if st.button("Run ChainOfThought demo", key="dspy_cot_btn"):
+        render_demo(
+            title="ChainOfThought Reasoning",
+            concept="Force the model to reason step-by-step before answering multi-step problems.",
+            without_fn=manual_direct_answer,
+            with_fn=dspy_cot_demo,
+            inputs={"question": cot_question},
+            benefits=[
+                "Step-by-step reasoning is generated automatically — no manual 'think step by step' prompt.",
+                "The `reasoning` field is inspectable, not hidden inside the answer.",
+                "Same signature swap (`Predict` -> `ChainOfThought`) works on any task.",
+            ],
+            without_code="# Without DSPy\nanswer = 'probably ' + str(first_number_in(question))  # no real reasoning",
+            with_code="# With DSPy\ncot = dspy.ChainOfThought('question -> answer')\nresult = cot(question=question)\nresult.reasoning, result.answer",
+        )
+
+with multihop_tab:
+    show_cost_estimate(model, calls=10, tokens_per_call=3)
+
+    multihop_question = st.text_input(
+        "Multi-hop question",
+        value="What country is the city with the Eiffel Tower located in?",
+        key="dspy_multihop_question",
+    )
+
+    def dspy_multihop_demo(question: str):
+        if state.get("use_ollama"):
+            st.warning(
+                "DSPy multi-hop via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_single_shot(question)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_dspy_multihop(model, state["openai_api_key"], question)
+
+    if st.button("Run multi-hop demo", key="dspy_multihop_btn"):
+        render_demo(
+            title="Multi-Hop Reasoning Program",
+            concept="Chain two DSPy modules together: find an intermediate fact, then answer using it.",
+            without_fn=manual_single_shot,
+            with_fn=dspy_multihop_demo,
+            inputs={"question": multihop_question},
+            benefits=[
+                "A single prompt can't chain facts it wasn't given together.",
+                "DSPy composes multiple Predict/ChainOfThought calls into one program.",
+                "Each hop is independently inspectable and optimizable.",
+            ],
+            without_code="# Without DSPy\nfor key, fact in facts.items():\n    if key in question.lower():\n        return fact  # stops at the first matching fact",
+            with_code="""# With DSPy
+class MultiHop(dspy.Module):
+    def __init__(self):
+        self.hop1 = dspy.Predict('question, facts -> intermediate_entity')
+        self.hop2 = dspy.Predict('question, intermediate_entity, facts -> answer')
+
+    def forward(self, question):
+        e = self.hop1(question=question, facts=facts).intermediate_entity
+        return self.hop2(question=question, intermediate_entity=e, facts=facts)""",
         )
 
 with optimizer_tab:
