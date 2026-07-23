@@ -159,6 +159,17 @@ NOTEBOOK_ESTIMATES: dict[str, dict[str, Any]] = {
         "tokens_per_call": 2,
         "description": "BetterTogether finetuning",
     },
+    # Webinar — From Prompts to Programs
+    "00_webinar/Demo_1_Instructor_and_Outlines.ipynb": {
+        "calls": 35,
+        "tokens_per_call": 3,
+        "description": "Instructor + Outlines, with/without comparisons",
+    },
+    "00_webinar/Demo_2_DSPy.ipynb": {
+        "calls": 25,
+        "tokens_per_call": 3,
+        "description": "DSPy, with/without comparisons + BootstrapFewShot",
+    },
 }
 
 
