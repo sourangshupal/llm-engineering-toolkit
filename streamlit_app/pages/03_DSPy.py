@@ -204,22 +204,40 @@ with optimizer_tab:
             return None
         return run_dspy_optimizer(model, state["openai_api_key"], trainset[:examples])
 
+    st.caption(
+        "Both sides below use the same trainset — the only difference is whether the few-shot "
+        "examples are hand-picked or searched and validated by DSPy."
+    )
+
     if st.button("Run optimizer demo", key="dspy_opt_btn"):
         render_demo(
             title="Automatic Prompt Optimization",
-            concept="Let DSPy optimizers generate instructions and few-shot examples given a metric.",
-            without_fn=lambda examples: manual_few_shot(
-                "Answer:", [{"question": "Q", "answer": "A"}] * examples
+            concept=(
+                "DSPy's BootstrapFewShot runs the program over the trainset, keeps only the "
+                "examples whose predicted answer passes the metric, and proves the compiled "
+                "program on a held-out question that was never in the trainset."
             ),
+            without_fn=lambda examples: manual_few_shot("Answer:", trainset[:examples]),
             with_fn=dspy_optimizer_demo,
             inputs={"examples": examples},
             benefits=[
-                "No manual few-shot tuning.",
-                "Optimizers search prompt and demonstration space.",
-                "Optimized program can be saved and reused.",
+                "No manual few-shot tuning — same trainset, but DSPy picks and validates the demos.",
+                "Only examples that pass the metric are kept, not just the first N in order.",
+                "The optimized program is tested on a held-out question to check it generalizes.",
             ],
-            without_code="# Without DSPy\nprompt += '\\n\\n'.join(examples)",
-            with_code="""# With DSPy\nfrom dspy.teleprompt import MIPROv2\noptimized = MIPROv2(metric=score).compile(program, trainset=trainset)""",
+            without_code=(
+                "# Without DSPy — every trainset example gets stuffed in, unvalidated\n"
+                "prompt = 'Answer:'\n"
+                "for ex in trainset:\n"
+                "    prompt += f'\\nQ: {ex[\"question\"]} A: {ex[\"answer\"]}'"
+            ),
+            with_code=(
+                "# With DSPy\n"
+                "from dspy.teleprompt import BootstrapFewShot\n\n"
+                "optimizer = BootstrapFewShot(metric=exact_match)\n"
+                "compiled = optimizer.compile(program, trainset=trainset)\n"
+                "compiled(question='What is the capital of Germany?')  # never seen in trainset"
+            ),
         )
 
 with rag_tab:

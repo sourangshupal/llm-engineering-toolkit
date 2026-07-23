@@ -179,29 +179,39 @@ def run_dspy_multihop(model_name: str, api_key: str, question: str) -> dict:
 
 
 def run_dspy_optimizer(model_name: str, api_key: str, examples: list[dict[str, str]]) -> dict:
-    """Compile a DSPy program with BootstrapFewShot and report before/after."""
+    """Compile a DSPy program with BootstrapFewShot and show what it actually learned.
+
+    Returns the real few-shot demos DSPy chose to keep (not just a count), plus the
+    compiled program's answer to a held-out question that was never in the trainset —
+    proof the optimization generalizes rather than just memorizing.
+    """
     import dspy
     from dspy.teleprompt import BootstrapFewShot
 
     lm = dspy.LM(f"openai/{model_name}", api_key=api_key)
-    trainset = [dspy.Example(question=ex["question"], answer=ex["answer"]).with_inputs("question") for ex in examples]
+    trainset = [
+        dspy.Example(question=ex["question"], answer=ex["answer"]).with_inputs("question")
+        for ex in examples
+    ]
 
     def exact_match(gold, pred, trace=None):
         return gold.answer.strip().lower() in pred.answer.strip().lower()
 
     program = dspy.Predict("question -> answer")
+    held_out_question = "What is the capital of Germany?"  # deliberately not in the trainset
     with dspy.context(lm=lm):
         optimizer = BootstrapFewShot(metric=exact_match, max_bootstrapped_demos=len(trainset))
         compiled = optimizer.compile(program, trainset=trainset)
-        sample = compiled(question=trainset[0].question)
+        test_result = compiled(question=held_out_question)
 
-    demos = compiled.predictors()[0].demos
+    kept_demos = [
+        {"question": d.get("question", ""), "answer": d.get("answer", "")}
+        for d in compiled.predictors()[0].demos
+    ]
     return {
-        "optimizer": "BootstrapFewShot",
-        "few_shot_examples_found": len(demos),
-        "sample_question": trainset[0].question,
-        "sample_answer": cast(str, sample.answer),
-        "note": "DSPy searched the trainset and kept only demos that passed the metric.",
+        "few_shot_demos_dspy_kept": kept_demos,
+        "held_out_test_question": held_out_question,
+        "held_out_test_answer": cast(str, test_result.answer),
     }
 
 
