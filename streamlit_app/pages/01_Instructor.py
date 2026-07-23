@@ -11,6 +11,7 @@ from streamlit_app.demos.instructor_demos import (
     run_instructor_classify,
     run_instructor_extraction,
     run_instructor_nested_extraction,
+    run_instructor_streaming_extraction,
     run_instructor_validated_total,
 )
 from streamlit_app.utils.state import get_configured_model, init_session_state
@@ -254,12 +255,36 @@ with streaming_tab:
     show_cost_estimate(model, calls=4, tokens_per_call=2)
     st.markdown(
         """
-        **Concept:** `instructor.create_partial()` streams partial Pydantic objects as they are generated,
-        which is ideal for responsive UIs.
-
-        *This demo requires a live OpenAI connection and is best experienced inside a running notebook.*
+        **Concept:** `client.messages.create_partial()` streams partial Pydantic objects as
+        they are generated — each chunk fills in more fields, ideal for responsive UIs.
         """
     )
-    st.info(
-        "Streaming output is shown in the Instructor notebook: `notebooks/01_instructor/03_streaming.ipynb`."
+
+    stream_text = st.text_area(
+        "Invoice text",
+        value="Invoice #2024001 for Jane Smith. Item 1 x10 @ $216.74. Tax: 5%. Total: $2275.77. Status: paid.",
+        height=100,
+        key="instructor_stream_text",
+    )
+
+    if st.button("Run streaming demo", key="instructor_stream_btn"):
+        if state.get("use_ollama"):
+            st.warning("Streaming via Ollama is not configured in this demo. Enable an OpenAI key instead.")
+        elif not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+        else:
+            import instructor
+            from openai import OpenAI
+
+            client = instructor.from_openai(OpenAI(api_key=state["openai_api_key"]))
+            placeholder = st.empty()
+            try:
+                for partial in run_instructor_streaming_extraction(client, stream_text):
+                    placeholder.json(partial)
+            except Exception as exc:
+                st.error(f"Streaming failed: {exc}")
+
+    st.caption(
+        "Each render above overwrites the same placeholder as new fields arrive — "
+        "watch `items`, `subtotal`, and `total_amount` fill in progressively."
     )

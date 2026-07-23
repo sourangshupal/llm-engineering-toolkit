@@ -1,6 +1,7 @@
 """Demo functions for the Instructor library."""
 
 import re
+from collections.abc import Iterator
 from typing import Any, cast
 
 
@@ -178,6 +179,41 @@ def run_instructor_validated_total(client, subtotal: float, tax_rate: float) -> 
         return {"total": result.total, "note": "Instructor retried automatically until the validator passed."}
     except Exception as exc:
         return {"error": str(exc)}
+
+
+def run_instructor_streaming_extraction(client, text: str) -> Iterator[dict[str, Any]]:
+    """Yield progressively-filled invoice objects as Instructor streams the response.
+
+    A generator, not a plain return — the caller re-renders each partial dict as it
+    arrives instead of waiting for the full response, using the same Invoice schema
+    as the Core Extraction tab.
+    """
+    from typing import Literal
+
+    from pydantic import BaseModel
+
+    class InvoiceItem(BaseModel):
+        description: str
+        quantity: int
+        unit_price: float
+        total: float
+
+    class Invoice(BaseModel):
+        invoice_number: str
+        customer_name: str
+        items: list[InvoiceItem]
+        subtotal: float
+        tax_rate: float
+        total_amount: float
+        payment_status: Literal["paid", "pending", "overdue"]
+
+    stream = client.messages.create_partial(
+        model="gpt-4o-mini",
+        response_model=Invoice,
+        messages=[{"role": "user", "content": format_extraction_prompt(text)}],
+    )
+    for partial in stream:
+        yield cast(dict[str, Any], partial.model_dump())
 
 
 def run_instructor_extraction(client, text: str) -> dict[str, Any] | None:
