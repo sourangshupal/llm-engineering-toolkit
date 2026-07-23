@@ -69,10 +69,10 @@ def dspy_react_code() -> str:
     return """
 agent = dspy.ReAct(
     "question -> answer",
-    tools=[search_web, calculator],
-    max_iters=5
+    tools=[calculator],
+    max_iters=4
 )
-result = agent(question="What is 234 * 567?")
+result = agent(question="GDP is 3.7e12 and population is 1.42e9. What is GDP per capita?")
 """.strip()
 
 

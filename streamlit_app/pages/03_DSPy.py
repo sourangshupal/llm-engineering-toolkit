@@ -284,8 +284,15 @@ with agent_tab:
 
     agent_question = st.text_input(
         "Agent question",
-        value="What is the GDP of India in 2024 divided by its population?",
+        value=(
+            "India's GDP is approximately 3.7e12 USD and its population is approximately "
+            "1.42e9. What is the GDP per capita? Use the calculator tool."
+        ),
         key="dspy_agent_q",
+    )
+    st.caption(
+        "The agent only has a calculator tool (no web search) — the question gives it the raw "
+        "numbers so it has something real to compute instead of guessing at unknown figures."
     )
 
     def dspy_react_demo(question: str, tools: list[str]):
@@ -305,7 +312,7 @@ with agent_tab:
             concept="Build tool-using agents declaratively instead of writing custom parsing loops.",
             without_fn=manual_react_loop,
             with_fn=dspy_react_demo,
-            inputs={"question": agent_question, "tools": ["search_web", "calculator"]},
+            inputs={"question": agent_question, "tools": ["calculator"]},
             benefits=[
                 "Tool docstrings become descriptions automatically.",
                 "`max_iters` prevents infinite loops.",
