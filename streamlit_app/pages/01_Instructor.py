@@ -11,7 +11,7 @@ from streamlit_app.demos.instructor_demos import (
     run_instructor_classify,
     run_instructor_extraction,
     run_instructor_nested_extraction,
-    validate_invoice_math,
+    run_instructor_validated_total,
 )
 from streamlit_app.utils.state import get_configured_model, init_session_state
 from streamlit_app.utils.validators import validate_required_key
@@ -184,28 +184,70 @@ with validators_tab:
     tax_rate = st.number_input("Tax rate", value=0.1, key="inv_tax")
     total = st.number_input("Total", value=137.5, key="inv_total")
 
+    st.caption(
+        "This tab asks the model to compute the total from subtotal + tax rate — it doesn't "
+        "know the correct answer in advance, so it can genuinely get it wrong the first try."
+    )
+
     def manual_validate(items, subtotal, tax_rate, total):
         expected_subtotal = sum(i["quantity"] * i["unit_price"] for i in items)
         expected_total = expected_subtotal * (1 + tax_rate)
         ok = abs(subtotal - expected_subtotal) < 0.01 and abs(total - expected_total) < 0.01
-        return "✅ Math checks out" if ok else "❌ Math does not match"
+        return {
+            "check": "✅ Math checks out" if ok else "❌ Math does not match",
+            "recovery": "None — a failed check is a dead end. The caller has to handle it manually.",
+        }
 
-    def instructor_validate(items, subtotal, tax_rate, total):
-        ok = validate_invoice_math(items, subtotal, tax_rate, total)
-        return "✅ Math checks out" if ok else "❌ Math does not match"
+    def instructor_validate_demo(items, subtotal, tax_rate, total):
+        if state.get("use_ollama"):
+            st.warning(
+                "Instructor validated retry via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_validate(items, subtotal, tax_rate, total)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+
+        import instructor
+        from openai import OpenAI
+
+        client = instructor.from_openai(OpenAI(api_key=state["openai_api_key"]))
+        return run_instructor_validated_total(client, subtotal, tax_rate)
 
     if st.button("Run validator demo", key="instructor_validator_btn"):
         render_demo(
             title="Invoice Math Validation",
-            concept="Validate that invoice line-item math is internally consistent.",
+            concept=(
+                "A `@field_validator` on the Pydantic model rejects a wrong total and Instructor "
+                "automatically re-asks the model with the error message until it self-corrects."
+            ),
             without_fn=manual_validate,
-            with_fn=instructor_validate,
+            with_fn=instructor_validate_demo,
             inputs={"items": items, "subtotal": subtotal, "tax_rate": tax_rate, "total": total},
             benefits=[
-                "Validation logic is reusable and testable.",
-                "Instructor can retry with field-level validators automatically.",
-                "No custom error-handling loops in the application code.",
+                "A plain `assert`/`if` check is a dead end when it fails — no automatic recovery.",
+                "Instructor feeds the validator's error back to the model and retries automatically.",
+                "The model self-corrects until the constraint passes or retries are exhausted.",
             ],
+            without_code=(
+                "# Without Instructor\n"
+                "if abs(total - subtotal * (1 + tax_rate)) > 0.01:\n"
+                "    raise ValueError('bad total')  # caller must catch and retry by hand"
+            ),
+            with_code=(
+                "# With Instructor\n"
+                "class ValidatedTotal(BaseModel):\n"
+                "    total: float\n\n"
+                "    @field_validator('total')\n"
+                "    @classmethod\n"
+                "    def check_total(cls, v):\n"
+                "        if abs(v - expected) > 0.01:\n"
+                "            raise ValueError(f'total must equal {expected}')\n"
+                "        return v\n\n"
+                "result = client.messages.create(\n"
+                "    response_model=ValidatedTotal, max_retries=3, ...\n"
+                ")  # Instructor retries automatically on ValueError"
+            ),
         )
 
 with streaming_tab:

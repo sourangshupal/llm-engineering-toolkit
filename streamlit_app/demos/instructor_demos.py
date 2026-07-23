@@ -136,6 +136,50 @@ def run_instructor_nested_extraction(client, text: str) -> dict[str, Any] | None
         return None
 
 
+def run_instructor_validated_total(client, subtotal: float, tax_rate: float) -> dict[str, Any]:
+    """Ask the model for an invoice total, with a Pydantic validator enforcing the math.
+
+    Instructor automatically retries the LLM call, feeding the validator's error
+    message back to the model, until the returned total satisfies the constraint
+    (or retries are exhausted) — that automatic retry loop is what a plain
+    Python assert cannot do on its own.
+    """
+    from pydantic import BaseModel, field_validator
+
+    expected = subtotal * (1 + tax_rate)
+
+    class ValidatedTotal(BaseModel):
+        total: float
+
+        @field_validator("total")
+        @classmethod
+        def check_total(cls, v: float) -> float:
+            if abs(v - expected) > 0.01:
+                raise ValueError(
+                    f"total must equal subtotal * (1 + tax_rate) = {expected:.2f}, got {v}"
+                )
+            return v
+
+    try:
+        result = client.messages.create(
+            model="gpt-4o-mini",
+            response_model=ValidatedTotal,
+            max_retries=3,
+            messages=[
+                {
+                    "role": "user",
+                    "content": (
+                        f"Subtotal is {subtotal} and tax rate is {tax_rate}. "
+                        "Give me the invoice total as a single number."
+                    ),
+                }
+            ],
+        )
+        return {"total": result.total, "note": "Instructor retried automatically until the validator passed."}
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
 def run_instructor_extraction(client, text: str) -> dict[str, Any] | None:
     """Run Instructor extraction using the provided patched client.
 
