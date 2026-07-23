@@ -11,8 +11,11 @@ from streamlit_app.demos.guidance_demos import (
     manual_classification,
     manual_json_generation,
     manual_sql_with_validation,
+    run_guidance_json,
+    run_guidance_select,
 )
 from streamlit_app.utils.state import get_configured_model, init_session_state
+from streamlit_app.utils.validators import validate_required_key
 
 st.set_page_config(page_title="Guidance — LLM Libraries", page_icon="🎮", layout="wide")
 
@@ -53,13 +56,16 @@ with select_tab:
         key="guidance_review",
     )
 
-    def guidance_select_demo(text: str):
-        # Simulated forced selection.
-        if "love" in text.lower() or "amazing" in text.lower():
-            return "positive"
-        if "terrible" in text.lower() or "hate" in text.lower():
-            return "negative"
-        return "neutral"
+    def guidance_select_demo(text: str, labels: list[str]):
+        if state.get("use_ollama"):
+            st.warning(
+                "Guidance select() via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_classification(text, labels)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_guidance_select(model, state["openai_api_key"], text, labels)
 
     if st.button("Run select() demo", key="guidance_select_btn"):
         render_demo(
@@ -80,9 +86,20 @@ with select_tab:
 with json_tab:
     show_cost_estimate(model, calls=4, tokens_per_call=2)
 
+    ticket_prompt = st.text_input(
+        "Prompt", value="Classify the support ticket.", key="guidance_json_prompt"
+    )
+
     def guidance_json_demo(prompt: str):
-        # Simulated schema-enforced output.
-        return '{"priority": "high", "category": "billing", "escalate_to_human": true}'
+        if state.get("use_ollama"):
+            st.warning(
+                "Guidance JSON generation via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_json_generation(prompt)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_guidance_json(model, state["openai_api_key"], prompt)
 
     if st.button("Run JSON schema demo", key="guidance_json_btn"):
         render_demo(
@@ -90,7 +107,7 @@ with json_tab:
             concept="Generate JSON that conforms to a Pydantic model at the token level.",
             without_fn=manual_json_generation,
             with_fn=guidance_json_demo,
-            inputs={"prompt": "Classify the support ticket."},
+            inputs={"prompt": ticket_prompt},
             benefits=[
                 "Field constraints (max_length, gt, le) are enforced during generation.",
                 "No validation errors after the fact.",
@@ -103,6 +120,11 @@ with json_tab:
 
 with cfg_tab:
     show_cost_estimate(model, calls=5, tokens_per_call=2)
+    st.caption(
+        "Lark-grammar constraints need logit-level access unavailable via the OpenAI API — "
+        "this demo stays simulated. Real grammar generation works with local backends "
+        "(`guidance.models.Transformers`, `LlamaCpp`)."
+    )
 
     sql_prompt = st.text_input(
         "SQL prompt", value="Generate a query to get all users.", key="guidance_sql_prompt"

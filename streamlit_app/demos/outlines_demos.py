@@ -60,3 +60,19 @@ def validate_simple_sql(sql: str) -> bool:
     """Basic SQL validation for the demo grammar."""
     sql = sql.strip().upper()
     return sql.startswith("SELECT") and " FROM " in sql
+
+
+def run_outlines_json_extraction(model_name: str, api_key: str, text: str) -> dict[str, Any]:
+    """Run a live Outlines JSON-schema-constrained generation via the OpenAI backend."""
+    import outlines
+    from openai import OpenAI
+    from pydantic import BaseModel, Field
+
+    class Person(BaseModel):
+        name: str = Field(..., min_length=1)
+        age: int = Field(..., ge=0, le=150)
+        city: str
+
+    model = outlines.from_openai(OpenAI(api_key=api_key), model_name)
+    result = model(text, Person)
+    return cast(dict[str, Any], Person.model_validate_json(result).model_dump())

@@ -50,12 +50,12 @@ class TestOutlinesPage:
 
 class TestGuidancePage:
     def test_guidance_page_renders(self):
-        at = AppTest.from_file(str(APP_DIR / "pages" / "03_Guidance.py")).run()
+        at = AppTest.from_file(str(APP_DIR / "pages" / "04_Guidance.py")).run()
         assert not at.exception
         assert "Guidance" in at.title[0].value
 
     def test_tabs_present(self):
-        at = AppTest.from_file(str(APP_DIR / "pages" / "03_Guidance.py")).run()
+        at = AppTest.from_file(str(APP_DIR / "pages" / "04_Guidance.py")).run()
         tabs = [t.label for t in at.tabs]
         assert "select() Classification" in tabs
         assert "JSON Schema" in tabs
@@ -64,12 +64,12 @@ class TestGuidancePage:
 
 class TestPromptfooPage:
     def test_promptfoo_page_renders(self):
-        at = AppTest.from_file(str(APP_DIR / "pages" / "04_Promptfoo.py")).run()
+        at = AppTest.from_file(str(APP_DIR / "pages" / "05_Promptfoo.py")).run()
         assert not at.exception
         assert "Promptfoo" in at.title[0].value
 
     def test_tabs_present(self):
-        at = AppTest.from_file(str(APP_DIR / "pages" / "04_Promptfoo.py")).run()
+        at = AppTest.from_file(str(APP_DIR / "pages" / "05_Promptfoo.py")).run()
         tabs = [t.label for t in at.tabs]
         assert "Eval Suite" in tabs
         assert "RAG Testing" in tabs
@@ -78,12 +78,12 @@ class TestPromptfooPage:
 
 class TestBraintrustPage:
     def test_braintrust_page_renders(self):
-        at = AppTest.from_file(str(APP_DIR / "pages" / "05_Braintrust.py")).run()
+        at = AppTest.from_file(str(APP_DIR / "pages" / "06_Braintrust.py")).run()
         assert not at.exception
         assert "Braintrust" in at.title[0].value
 
     def test_tabs_present(self):
-        at = AppTest.from_file(str(APP_DIR / "pages" / "05_Braintrust.py")).run()
+        at = AppTest.from_file(str(APP_DIR / "pages" / "06_Braintrust.py")).run()
         tabs = [t.label for t in at.tabs]
         assert "Experiments" in tabs
         assert "A/B Testing" in tabs
@@ -92,12 +92,12 @@ class TestBraintrustPage:
 
 class TestDSPyPage:
     def test_dspy_page_renders(self):
-        at = AppTest.from_file(str(APP_DIR / "pages" / "06_DSPy.py")).run()
+        at = AppTest.from_file(str(APP_DIR / "pages" / "03_DSPy.py")).run()
         assert not at.exception
         assert "DSPy" in at.title[0].value
 
     def test_tabs_present(self):
-        at = AppTest.from_file(str(APP_DIR / "pages" / "06_DSPy.py")).run()
+        at = AppTest.from_file(str(APP_DIR / "pages" / "03_DSPy.py")).run()
         tabs = [t.label for t in at.tabs]
         assert "Signatures" in tabs
         assert "Optimizers" in tabs

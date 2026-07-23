@@ -1,5 +1,7 @@
 """Demo functions for the DSPy library."""
 
+from typing import cast
+
 
 def manual_prompt(question: str) -> str:
     """Show the hand-written prompt style DSPy replaces."""
@@ -83,3 +85,75 @@ def manual_ensemble(outputs: list[str]) -> str:
 def dspy_better_together_note() -> str:
     """Return a short note on BetterTogether optimizer."""
     return "BetterTogether combines prompt optimization with fine-tuning for the best cost/quality trade-off."
+
+
+def run_dspy_signature(model_name: str, api_key: str, question: str) -> str:
+    """Run a live DSPy Predict call using a typed signature."""
+    import dspy
+
+    lm = dspy.LM(f"openai/{model_name}", api_key=api_key)
+    predictor = dspy.Predict("question -> answer")
+    with dspy.context(lm=lm):
+        result = predictor(question=question)
+    return cast(str, result.answer)
+
+
+def run_dspy_rag(model_name: str, api_key: str, question: str, context: str) -> str:
+    """Run a live DSPy Predict call grounded in the given context."""
+    import dspy
+
+    lm = dspy.LM(f"openai/{model_name}", api_key=api_key)
+    predictor = dspy.Predict("context, question -> answer")
+    with dspy.context(lm=lm):
+        result = predictor(context=context, question=question)
+    return cast(str, result.answer)
+
+
+def run_dspy_optimizer(model_name: str, api_key: str, examples: list[dict[str, str]]) -> dict:
+    """Compile a DSPy program with BootstrapFewShot and report before/after."""
+    import dspy
+    from dspy.teleprompt import BootstrapFewShot
+
+    lm = dspy.LM(f"openai/{model_name}", api_key=api_key)
+    trainset = [dspy.Example(question=ex["question"], answer=ex["answer"]).with_inputs("question") for ex in examples]
+
+    def exact_match(gold, pred, trace=None):
+        return gold.answer.strip().lower() in pred.answer.strip().lower()
+
+    program = dspy.Predict("question -> answer")
+    with dspy.context(lm=lm):
+        optimizer = BootstrapFewShot(metric=exact_match, max_bootstrapped_demos=len(trainset))
+        compiled = optimizer.compile(program, trainset=trainset)
+        sample = compiled(question=trainset[0].question)
+
+    demos = compiled.predictors()[0].demos
+    return {
+        "optimizer": "BootstrapFewShot",
+        "few_shot_examples_found": len(demos),
+        "sample_question": trainset[0].question,
+        "sample_answer": cast(str, sample.answer),
+        "note": "DSPy searched the trainset and kept only demos that passed the metric.",
+    }
+
+
+def run_dspy_react(model_name: str, api_key: str, question: str) -> dict:
+    """Run a live DSPy ReAct agent with a simple calculator tool."""
+    import dspy
+
+    def calculator(expression: str) -> str:
+        """Evaluate a basic arithmetic expression, e.g. '2500000 / 1400000000'."""
+        import re
+
+        if not re.fullmatch(r"[0-9+\-*/().\s]+", expression):
+            return "error: expression must be numeric arithmetic only"
+        return str(eval(expression, {"__builtins__": {}}, {}))  # noqa: S307 - input pre-validated above
+
+    lm = dspy.LM(f"openai/{model_name}", api_key=api_key)
+    agent = dspy.ReAct("question -> answer", tools=[calculator], max_iters=4)
+    with dspy.context(lm=lm):
+        result = agent(question=question)
+
+    return {
+        "answer": cast(str, result.answer),
+        "trajectory": getattr(result, "trajectory", None),
+    }

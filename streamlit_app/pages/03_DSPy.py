@@ -15,8 +15,13 @@ from streamlit_app.demos.dspy_demos import (
     manual_prompt,
     manual_rag_pipeline,
     manual_react_loop,
+    run_dspy_optimizer,
+    run_dspy_rag,
+    run_dspy_react,
+    run_dspy_signature,
 )
 from streamlit_app.utils.state import get_configured_model, init_session_state
+from streamlit_app.utils.validators import validate_required_key
 
 st.set_page_config(page_title="DSPy — LLM Libraries", page_icon="🚀", layout="wide")
 
@@ -54,8 +59,15 @@ with sig_tab:
     question = st.text_input("Question", value="What is the capital of India?", key="dspy_question")
 
     def dspy_signature_demo(question: str):
-        # Simulated DSPy output.
-        return "New Delhi"
+        if state.get("use_ollama"):
+            st.warning(
+                "DSPy via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_prompt(question)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_dspy_signature(model, state["openai_api_key"], question)
 
     if st.button("Run signature demo", key="dspy_sig_btn"):
         render_demo(
@@ -81,13 +93,24 @@ with optimizer_tab:
         "Number of examples", min_value=1, max_value=5, value=2, key="dspy_examples"
     )
 
+    trainset = [
+        {"question": "What is the capital of France?", "answer": "Paris"},
+        {"question": "What is the capital of Japan?", "answer": "Tokyo"},
+        {"question": "What is the capital of Italy?", "answer": "Rome"},
+        {"question": "What is the capital of Egypt?", "answer": "Cairo"},
+        {"question": "What is the capital of Brazil?", "answer": "Brasilia"},
+    ]
+
     def dspy_optimizer_demo(examples: int):
-        return {
-            "optimizer": "MIPROv2",
-            "trials": examples * 5,
-            "improvement": "+15% on dev set",
-            "note": "DSPy compiles better instructions and few-shot demos automatically.",
-        }
+        if state.get("use_ollama"):
+            st.warning(
+                "DSPy optimizers via Ollama are not configured in this demo. Using manual fallback."
+            )
+            return manual_few_shot("Answer:", trainset[:examples])
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_dspy_optimizer(model, state["openai_api_key"], trainset[:examples])
 
     if st.button("Run optimizer demo", key="dspy_opt_btn"):
         render_demo(
@@ -119,8 +142,15 @@ with rag_tab:
     )
 
     def dspy_rag_demo(question: str, context: str):
-        # Simulated grounded answer.
-        return "Items can be returned within 30 days with original receipt."
+        if state.get("use_ollama"):
+            st.warning(
+                "DSPy via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_rag_pipeline(question, context)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_dspy_rag(model, state["openai_api_key"], question, context)
 
     if st.button("Run RAG demo", key="dspy_rag_btn"):
         render_demo(
@@ -136,7 +166,7 @@ with rag_tab:
             ],
             without_code="# Without DSPy\nanswer = generate(context, question)  # may hallucinate",
             with_code=dspy_rag_signature()
-            + "\n\n# With DSPy\ndspy.Assert(answer in context, 'Answer must be grounded')",
+            + "\n\n# With DSPy\nrag = dspy.Predict(RAG)\nresult = rag(context=context, question=question)",
         )
 
 with agent_tab:
@@ -148,17 +178,16 @@ with agent_tab:
         key="dspy_agent_q",
     )
 
-    def dspy_react_demo(question: str):
-        # Simulated ReAct trace.
-        return {
-            "thought": "I need the GDP and population, then divide.",
-            "actions": [
-                "search_web('India GDP 2024')",
-                "search_web('India population 2024')",
-                "calculator('gdp/population')",
-            ],
-            "answer": "Approximately $2,500 per capita",
-        }
+    def dspy_react_demo(question: str, tools: list[str]):
+        if state.get("use_ollama"):
+            st.warning(
+                "DSPy ReAct via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_react_loop(question, ["calculator"])
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_dspy_react(model, state["openai_api_key"], question)
 
     if st.button("Run ReAct demo", key="dspy_agent_btn"):
         render_demo(

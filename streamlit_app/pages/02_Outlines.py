@@ -10,10 +10,12 @@ from streamlit_app.demos.outlines_demos import (
     manual_sql_generation,
     outlines_json_schema,
     outlines_regex_pattern,
+    run_outlines_json_extraction,
     simple_sql_grammar,
     validate_simple_sql,
 )
 from streamlit_app.utils.state import get_configured_model, init_session_state
+from streamlit_app.utils.validators import validate_required_key
 
 st.set_page_config(page_title="Outlines — LLM Libraries", page_icon="🔒", layout="wide")
 
@@ -46,14 +48,20 @@ with overview:
 with json_tab:
     show_cost_estimate(model, calls=5, tokens_per_call=2)
 
+    json_prompt = st.text_input(
+        "Prompt", value="Generate a person named Alice, age 30, from NYC.", key="outlines_json_prompt"
+    )
+
     def outlines_json_demo(text: str):
-        # In a real app this would call outlines.generate.json(...).
-        return {
-            "name": "Alice",
-            "age": 30,
-            "city": "NYC",
-            "_note": "Produced with token-level schema enforcement",
-        }
+        if state.get("use_ollama"):
+            st.warning(
+                "Outlines JSON generation via Ollama is not configured in this demo. Using manual fallback."
+            )
+            return manual_json_extraction(text)
+        if not validate_required_key("openai", {"openai": state.get("openai_api_key", "")}):
+            st.error("OpenAI API key is required. Add it on the Home page or enable Ollama.")
+            return None
+        return run_outlines_json_extraction(model, state["openai_api_key"], text)
 
     if st.button("Run JSON demo", key="outlines_json_btn"):
         render_demo(
@@ -61,7 +69,7 @@ with json_tab:
             concept="Force the model to emit JSON that always matches a Pydantic schema.",
             without_fn=manual_json_extraction,
             with_fn=outlines_json_demo,
-            inputs={"text": "Generate a person named Alice, age 30, from NYC."},
+            inputs={"text": json_prompt},
             benefits=[
                 "No fragile `json.loads` after generation.",
                 "Required fields and types are guaranteed.",
@@ -74,6 +82,11 @@ with json_tab:
 
 with regex_tab:
     show_cost_estimate(model, calls=4, tokens_per_call=2)
+    st.caption(
+        "Regex-constrained token sampling needs logit-level access, which the OpenAI API "
+        "doesn't expose — this demo stays simulated. Real regex generation works with local "
+        "backends (`outlines.from_transformers`, `from_llamacpp`, `from_vllm`)."
+    )
 
     sample_text = st.text_area(
         "Text to search",
@@ -110,6 +123,10 @@ with regex_tab:
 
 with cfg_tab:
     show_cost_estimate(model, calls=5, tokens_per_call=2)
+    st.caption(
+        "CFG-constrained generation also needs logit-level access unavailable via the OpenAI "
+        "API — this demo stays simulated. Real grammar generation works with local backends."
+    )
 
     sql_prompt = st.text_input(
         "SQL prompt", value="Generate a query to list all users.", key="outlines_sql_prompt"
