@@ -213,7 +213,10 @@ def run_instructor_streaming_extraction(client, text: str) -> Iterator[dict[str,
         messages=[{"role": "user", "content": format_extraction_prompt(text)}],
     )
     for partial in stream:
-        yield cast(dict[str, Any], partial.model_dump())
+        # Mid-stream partials have incomplete nested items (e.g. an InvoiceItem
+        # missing quantity/unit_price so far) — Pydantic's strict serializer warns
+        # on every such chunk. Expected and harmless while streaming; silence it.
+        yield cast(dict[str, Any], partial.model_dump(warnings=False))
 
 
 def run_instructor_extraction(client, text: str) -> dict[str, Any] | None:
